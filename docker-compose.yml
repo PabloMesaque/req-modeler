@@ -1,0 +1,46 @@
+# Req Modeler — uso local com Docker (Postgres em vez do SQLite padrão).
+# Uso: docker compose up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: reqmodeler_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-req_modeler}
+      POSTGRES_USER: ${POSTGRES_USER:-reqmodeler}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - reqmodeler_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reqmodeler} -d ${POSTGRES_DB:-req_modeler}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reqmodeler_net
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reqmodeler_app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reqmodeler}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-req_modeler}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - reqmodeler_net
+
+networks:
+  reqmodeler_net:
+    driver: bridge
+
+volumes:
+  reqmodeler_postgres_data:

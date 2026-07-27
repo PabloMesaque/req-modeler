@@ -2,7 +2,12 @@
 
 Ferramenta local para levantamento de requisitos e modelagem de indicadores: cadastro de projetos (com integrantes), sistemas/tabelas de origem, indicadores (tipo, status, prontidão, dependências) com timeline de comentários, visão em diagrama e exportação em HTML.
 
-Roda como um único processo (backend FastAPI servindo a API e o frontend já compilado). Localmente usa SQLite (um arquivo, sem servidor de banco) e não precisa de Docker — veja [Como rodar](#como-rodar). Também pode ser hospedado na nuvem (Render + Postgres gerenciado) para acesso via navegador sem instalar nada — veja [Deploy no Render](#deploy-no-render).
+Roda como um único processo (backend FastAPI servindo a API e o frontend já compilado). Três formas de rodar:
+
+- **Nativo, sem Docker** (SQLite) — veja [Como rodar](#como-rodar).
+- **Local com Docker** (Postgres) — veja [Rodar localmente com Docker](#rodar-localmente-com-docker-postgres).
+- **Hospedado no Render** (Postgres gerenciado no Neon), pra acessar só com um link, sem instalar nada — veja [Deploy no Render](#deploy-no-render).
+- **Hospedado no Databricks Apps** (Postgres gerenciado no Lakebase), quando só essa plataforma está disponível — veja [Deploy no Databricks Apps](#deploy-no-databricks-apps).
 
 ## Pré-requisitos
 
@@ -34,6 +39,19 @@ cd backend
 python -m app.seed
 ```
 
+## Rodar localmente com Docker (Postgres)
+
+Alternativa ao fluxo nativo, usando Postgres em vez de SQLite — útil pra testar exatamente o mesmo banco usado no deploy (Render/Neon) antes de subir.
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+- App: http://localhost:8000
+- Seed de exemplo: `docker compose exec app python -m app.seed`
+- Para resetar tudo (apaga os dados do Postgres local): `docker compose down -v`
+
 ## Deploy no Render
 
 Pensado para quando a máquina que vai usar o sistema não consegue rodar nada localmente (sem Python/Node, sem Docker/WSL) mas consegue abrir um site — o sistema fica hospedado e só precisa de um link.
@@ -53,3 +71,29 @@ Passo a passo:
 4. **Deploy** — o Render builda a imagem e sobe o serviço. As migrações do banco rodam sozinhas na primeira inicialização. Ao final, o Render dá uma URL pública (tipo `https://req-modeler.onrender.com`) — é só compartilhar esse link.
 
 > No plano gratuito do Render, o serviço "dorme" depois de um tempo sem acesso e demora alguns segundos pra acordar na próxima visita — normal, não é erro.
+
+## Deploy no Databricks Apps
+
+Alternativa ao Render para quando só o Databricks está acessível na rede do cliente. Usa o [Lakebase](https://developers.databricks.com/docs/lakebase/overview) (Postgres gerenciado dentro do Databricks) como banco — o mesmo código que já fala com Postgres (Docker/Render) funciona aqui, só trocando a `DATABASE_URL`.
+
+**Duas coisas para confirmar no workspace do cliente antes de seguir** (não dá pra verificar de fora):
+- Se o **Lakebase** está habilitado nesse workspace (feature recente, pode não estar disponível em todos os planos/regiões).
+- Se a conexão aceita **usuário/senha fixos** (mais simples) ou só **token OAuth de 1h** — nesse segundo caso, o `backend/app/database.py` precisaria de um listener extra pra renovar o token a cada conexão (ainda não implementado, avise se for o caso).
+
+Arquivos usados só nesse cenário: `app.yaml` e `requirements.txt` na raiz do repositório, e o script `preparar_deploy_databricks.bat`.
+
+Passo a passo:
+
+1. **Pré-requisito**: [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) instalado e autenticado (`databricks auth login --host https://<seu-workspace>.databricks.com`).
+2. **Banco de dados**: no workspace, crie uma instância Lakebase e pegue a connection string (formato `postgresql://usuario:senha@host/databricks_postgres?sslmode=require` ou similar).
+3. **Preparar os arquivos**: rode `preparar_deploy_databricks.bat` na raiz do projeto. Ele compila o frontend e monta uma pasta `databricks_deploy\` já no formato que o Databricks espera (evita o problema de `frontend/dist` estar no `.gitignore`, que faria o `databricks sync` ignorá-lo por padrão).
+4. **Enviar e criar o app**:
+   ```bash
+   databricks sync "databricks_deploy" /Workspace/Users/SEU_EMAIL/req-modeler
+   databricks apps create req-modeler
+   databricks apps deploy req-modeler --source-code-path /Workspace/Users/SEU_EMAIL/req-modeler
+   ```
+5. **Variável de ambiente**: na UI do Databricks Apps, aba do app criado → "Environment variables" (ou "Resources" → secret), adicione `DATABASE_URL` apontando pra connection string do Lakebase. Prefira criar um secret e referenciar (`valueFrom`) em vez de colar a senha direto — a própria UI guia isso.
+6. **Acessar**: o Databricks Apps dá uma URL própria do app (visível na página do app no workspace) — é essa que o cliente abre.
+
+Sempre que alterar o código, repita os passos 3 e 4 (o `preparar_deploy_databricks.bat` recompila o frontend do zero).

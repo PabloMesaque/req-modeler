@@ -1,5 +1,6 @@
-# Imagem de deploy pro Render (API + frontend compilado num unico processo).
-# Uso local (iniciar.bat) nao usa Docker - este Dockerfile e so pra hospedagem.
+# Imagem unica com API + frontend compilado, usada tanto pelo docker-compose
+# local (com Postgres) quanto pelo deploy no Render (com Postgres do Neon).
+# O uso nativo local (iniciar.bat) nao depende deste arquivo.
 
 FROM node:22-alpine AS frontend-build
 WORKDIR /app/frontend

@@ -1,0 +1,3 @@
+# Usado apenas pelo Databricks Apps (que espera requirements.txt na raiz
+# do app). As dependencias reais moram em backend/requirements.txt.
+-r backend/requirements.txt

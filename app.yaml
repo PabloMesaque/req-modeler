@@ -1,0 +1,7 @@
+# Configuracao do Databricks Apps. So usada nesse tipo de deploy —
+# o uso nativo (iniciar.bat) e o Docker local/Render nao dependem deste arquivo.
+#
+# DATABASE_URL deve ser configurada pela UI do Databricks Apps (Environment
+# variables / secret), nunca hardcoded aqui.
+
+command: ['uvicorn', 'app.main:app', '--app-dir', 'backend', '--host', '0.0.0.0', '--port', '${DATABRICKS_APP_PORT}']
